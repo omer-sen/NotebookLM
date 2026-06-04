@@ -31,3 +31,25 @@ To prevent data bleeding between different research notebooks, this system imple
 Duplicate the public configuration template and initialize your tracking secrets:
 ```bash
 cp .env.example .env
+```
+
+(Open .env and alter POSTGRES_PASSWORD to your preferred secure string)
+
+### 2. Orchestrate and Compile the Containers
+Boot up the complete 5-container network bridge cluster in detached background mode:
+```bash
+docker compose up -d --build
+```
+
+### 3. Initialize Local AI Weights
+Download the specific embedding and generation models into your active local Ollama layer:
+```bash
+docker exec -it sandbox_ollama ollama pull nomic-embed-text
+docker exec -it sandbox_ollama ollama pull llama3
+```
+
+### 4. Verify System Health
+Verify that the database initialized your schemas perfectly:
+```bash
+docker exec -it sandbox_postgres psql -U postgres -d task_management_db -c "\dt"
+```
