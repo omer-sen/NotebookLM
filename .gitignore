@@ -1,0 +1,53 @@
+# ==========================================
+# 1. Core Application & Environment Secrets
+# ==========================================
+# Never, under any circumstances, commit raw secrets or credential keys to source control.
+.env
+.env.local
+.env.*.local
+
+# ==========================================
+# 2. Local Container & Infrastructure Storage Data
+# ==========================================
+# Exclude raw database disks, cache volumes, and object storage partitions from git tracking.
+# These directories contain heavy, dynamic binary data that should live only on disk.
+postgres_data/
+ollama_data/
+redis_data/
+shared_document_storage/
+/tmp/notebook_storage/
+
+# ==========================================
+# 3. Python Runtime, Compilations & Virtual Environments
+# ==========================================
+# Exclude transient Python bytecode and local runtime dependencies.
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+ENV/
+
+# ==========================================
+# 4. Operating System Data & Local IDE Configuration
+# ==========================================
+# Strip out machine-specific metadata and local editor workspace settings.
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# JetBrains / VS Code project footprints
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.swp

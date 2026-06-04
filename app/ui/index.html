@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Private NotebookLM Workspace</title>
+    <style>
+        :root {
+            --bg-main: #f8f9fa;
+            --bg-sidebar: #ffffff;
+            --border-color: #dadce0;
+            --text-primary: #202124;
+            --accent-color: #1a73e8;
+            --chat-user: #e8f0fe;
+            --chat-ai: #f1f3f4;
+            --danger-color: #d93025;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+        body { display: flex; height: 100vh; background-color: var(--bg-main); color: var(--text-primary); overflow: hidden; }
+        .sidebar { width: 320px; background-color: var(--bg-sidebar); border-right: 1px solid var(--border-color); display: flex; flex-direction: column; padding: 20px; gap: 20px; }
+        .chat-container { flex: 1; display: flex; flex-direction: column; height: 100%; background: #fff; }
+        h3 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; color: #5f6368; margin-bottom: 10px; }
+        .btn { background-color: var(--accent-color); color: white; border: none; padding: 10px 14px; border-radius: 6px; font-weight: 500; cursor: pointer; width: 100%; transition: opacity 0.2s; margin-top: 5px;}
+        .btn:hover { opacity: 0.9; }
+        .btn:disabled { background-color: #bcbcbc !important; cursor: not-allowed; }
+        .btn-secondary { background-color: #f1f3f4; color: var(--text-primary); border: 1px solid var(--border-color); }
+        .btn-danger { background-color: var(--danger-color); color: white; border: none; margin-top: 10px; }
+        .source-box { flex: 1; border: 1px dashed var(--border-color); border-radius: 8px; padding: 15px; overflow-y: auto; background-color: #fafafa; }
+        .source-item { font-size: 13px; background: white; border: 1px solid var(--border-color); padding: 8px 12px; border-radius: 6px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .status-badge { font-size: 10px; background: #e6f4ea; color: #137333; padding: 2px 6px; border-radius: 4px; font-weight: bold; }
+        .chat-header { padding: 20px; border-bottom: 1px solid var(--border-color); font-weight: 600; font-size: 18px; display: flex; align-items: center; justify-content: space-between; }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 15px; }
+        .message { max-width: 75%; padding: 12px 16px; border-radius: 12px; font-size: 14px; line-height: 1.5; word-wrap: break-word; }
+        .message.user { align-self: flex-end; background-color: var(--chat-user); border-bottom-right-radius: 2px; }
+        .message.ai { align-self: flex-start; background-color: var(--chat-ai); border-bottom-left-radius: 2px; }
+        .chat-input-area { padding: 20px; border-top: 1px solid var(--border-color); display: flex; gap: 10px; background: #fff; }
+        .chat-input { flex: 1; border: 1px solid var(--border-color); padding: 14px; border-radius: 24px; outline: none; font-size: 14px; }
+        .chat-input:focus { border-color: var(--accent-color); }
+        .notebook-input { border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; width: 100%; font-size: 14px; margin-bottom: 8px; outline: none; }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar">
+        <div>
+            <h3>Select Workspace</h3>
+            <select id="notebook-selector" class="notebook-input" style="margin-bottom:15px;">
+                <option value="">-- Choose a Saved Notebook --</option>
+            </select>
+            
+            <h3>Create Workspace</h3>
+            <input type="text" id="notebook-title-input" class="notebook-input" placeholder="Type notebook name...">
+            <button class="btn" id="btn-create-notebook" style="margin-top:0;">⚡ Create Notebook</button>
+            <button class="btn btn-danger" id="btn-delete-notebook" disabled>🗑️ Delete Active Notebook</button>
+            <p id="notebook-status" style="font-size: 10px; color:#5f6368; margin-top:8px; font-weight:bold; word-break:break-all;"></p>
+        </div>
+
+        <div>
+            <h3>Source Documents</h3>
+            <input type="file" id="file-picker" accept=".pdf" style="display: none;">
+            <button class="btn" id="btn-upload" disabled style="background-color: #8ab4f8;">➕ Upload PDF Reference</button>
+        </div>
+
+        <div class="source-box" id="source-list-container">
+            <p style="font-size: 13px; color: #70757a; text-align: center; margin-top: 20px;">No source documents uploaded to this workspace partition yet.</p>
+        </div>
+    </div>
+
+    <div class="chat-container">
+        <div class="chat-header">
+            <div>📓 <span id="workspace-title">NotebookLM Research Portal</span></div>
+        </div>
+        
+        <div class="chat-messages" id="chat-messages-box">
+            <div class="message ai">Welcome to your secure offline Knowledge Base. Choose a workspace or create a notebook name to load your historical files.</div>
+        </div>
+
+        <div class="chat-input-area">
+            <input type="text" class="chat-input" id="chat-input-field" placeholder="Select or create a workspace to begin asking questions..." disabled>
+            <button class="btn" id="btn-send-query" style="width: auto; border-radius: 24px; padding: 0 25px; margin-top:0;" disabled>Ask AI</button>
+        </div>
+    </div>
+
+    <script>
+        let activeNotebookId = null;
+
+        const btnCreateNotebook = document.getElementById('btn-create-notebook');
+        const btnDeleteNotebook = document.getElementById('btn-delete-notebook');
+        const notebookTitleInput = document.getElementById('notebook-title-input');
+        const notebookSelector = document.getElementById('notebook-selector');
+        const notebookStatusText = document.getElementById('notebook-status');
+        const btnUpload = document.getElementById('btn-upload');
+        const filePicker = document.getElementById('file-picker');
+        const sourceListContainer = document.getElementById('source-list-container');
+        const chatMessagesBox = document.getElementById('chat-messages-box');
+        const chatInputField = document.getElementById('chat-input-field');
+        const btnSendQuery = document.getElementById('btn-send-query');
+        const workspaceTitle = document.getElementById('workspace-title');
+
+        async function refreshNotebookDropdown() {
+            try {
+                const response = await fetch('/api/v1/notebooks');
+                const notebooks = await response.json();
+                notebookSelector.innerHTML = '<option value="">-- Choose a Saved Notebook --</option>';
+                notebooks.forEach(nb => {
+                    const option = document.createElement('option');
+                    option.value = nb.notebook_id;
+                    option.textContent = nb.title;
+                    if (nb.notebook_id === activeNotebookId) option.selected = true;
+                    notebookSelector.appendChild(option);
+                });
+            } catch (err) { console.error("Failed to sync dropdown."); }
+        }
+
+        // 👇 FETCH AND LOAD PERMANENT SOURCE FILE HISTORY
+        async function loadWorkspaceFiles(notebookId) {
+            try {
+                const response = await fetch(`/api/v1/notebooks/${notebookId}/documents`);
+                const docs = await response.json();
+                if (docs.length === 0) {
+                    sourceListContainer.innerHTML = '<p style="font-size:13px; color:#70757a; text-align:center; margin-top:20px;">No source documents uploaded yet.</p>';
+                    return;
+                }
+                sourceListContainer.innerHTML = '';
+                docs.forEach(doc => {
+                    const html = `
+                        <div class="source-item">
+                            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:160px;" title="${doc.file_name}">📄 ${doc.file_name}</span>
+                            <span class="status-badge">Indexed</span>
+                        </div>`;
+                    sourceListContainer.insertAdjacentHTML('beforeend', html);
+                });
+            } catch (err) { console.error("Error loading files."); }
+        }
+
+        // 👇 FETCH AND LOAD PERMANENT CHAT History
+        async function loadWorkspaceChats(notebookId) {
+            try {
+                const response = await fetch(`/api/v1/notebooks/${notebookId}/chats`);
+                const chats = await response.json();
+                if (chats.length === 0) {
+                    chatMessagesBox.innerHTML = `<div class="message ai">This workspace history is fresh. Upload files and submit queries to log permanent chat elements.</div>`;
+                    return;
+                }
+                chatMessagesBox.innerHTML = '';
+                chats.forEach(chat => {
+                    const alignmentClass = chat.sender === 'user' ? 'user' : 'ai';
+                    const textFormatted = chat.message.replace(/\n/g, '<br>');
+                    chatMessagesBox.insertAdjacentHTML('beforeend', `<div class="message ${alignmentClass}">${textFormatted}</div>`);
+                });
+                chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+            } catch (err) { console.error("Error synchronizing dialogue states."); }
+        }
+
+        notebookSelector.addEventListener('change', async (e) => {
+            const selectedId = e.target.value;
+            if (!selectedId) {
+                activeNotebookId = null;
+                btnUpload.disabled = true;
+                btnDeleteNotebook.disabled = true;
+                chatInputField.disabled = true;
+                btnSendQuery.disabled = true;
+                workspaceTitle.textContent = "NotebookLM Research Portal";
+                notebookStatusText.textContent = "";
+                sourceListContainer.innerHTML = '<p style="font-size:13px; color:#70757a; text-align:center; margin-top:20px;">Choose a workspace.</p>';
+                chatMessagesBox.innerHTML = '<div class="message ai">Select or create a workspace to view historical logs.</div>';
+                return;
+            }
+            
+            activeNotebookId = selectedId;
+            const selectedTitle = notebookSelector.options[notebookSelector.selectedIndex].text;
+            workspaceTitle.textContent = selectedTitle;
+            notebookStatusText.textContent = `Active ID: ${activeNotebookId}`;
+            
+            btnUpload.disabled = false;
+            btnDeleteNotebook.disabled = false;
+            btnUpload.style.backgroundColor = "var(--accent-color)";
+            chatInputField.disabled = false;
+            chatInputField.placeholder = "Ask a question regarding the uploaded sources...";
+            btnSendQuery.disabled = false;
+
+            // Trigger parallel history rendering locks
+            await loadWorkspaceFiles(activeNotebookId);
+            await loadWorkspaceChats(activeNotebookId);
+        });
+
+        btnCreateNotebook.addEventListener('click', async () => {
+            const titleValue = notebookTitleInput.value.trim();
+            if (!titleValue) return alert("Please specify a notebook workspace title name.");
+
+            try {
+                btnCreateNotebook.textContent = "Creating...";
+                const response = await fetch('/api/v1/notebooks', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title: titleValue })
+                });
+                const data = await response.json();
+                activeNotebookId = data.notebook_id;
+                notebookTitleInput.value = '';
+                await refreshNotebookDropdown();
+                notebookSelector.value = activeNotebookId;
+                notebookSelector.dispatchEvent(new Event('change'));
+                btnCreateNotebook.textContent = "⚡ Create Notebook";
+            } catch (err) {
+                alert("Error constructing workspace mapping.");
+                btnCreateNotebook.textContent = "⚡ Create Notebook";
+            }
+        });
+
+        btnDeleteNotebook.addEventListener('click', async () => {
+            if (!activeNotebookId) return;
+            if (!confirm("Wipe this entire notebook partition, its documents, and vectors permanently?")) return;
+
+            try {
+                btnDeleteNotebook.textContent = "Purging...";
+                await fetch(`/api/v1/notebooks/${activeNotebookId}`, { method: 'DELETE' });
+                activeNotebookId = null;
+                await refreshNotebookDropdown();
+                notebookSelector.dispatchEvent(new Event('change'));
+                btnDeleteNotebook.textContent = "🗑️ Delete Active Notebook";
+            } catch (err) { alert("Error clearing data paths."); }
+        });
+
+        btnUpload.addEventListener('click', () => filePicker.click());
+
+        filePicker.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file || !activeNotebookId) return;
+
+            const placeholderId = Math.random().toString(36).substring(7);
+            const initialItemHtml = `
+                <div class="source-item" id="file-${placeholderId}">
+                    <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:160px;">📄 ${file.name}</span>
+                    <span class="status-badge" style="background:#fff3cd; color:#856404;">Processing</span>
+                </div>`;
+            
+            sourceListContainer.insertAdjacentHTML('beforeend', initialItemHtml);
+            const formData = new FormData();
+            formData.append('file', file);
+
+            try {
+                await fetch(`/api/v1/notebooks/${activeNotebookId}/upload`, { method: 'POST', body: formData });
+                const badge = document.querySelector(`#file-${placeholderId} .status-badge`);
+                if (badge) {
+                    badge.textContent = "Indexed";
+                    badge.style.background = "#e6f4ea";
+                    badge.style.color = "#137333";
+                }
+            } catch (err) { console.error("Ingestion route communication error."); }
+        });
+
+        // 👇 MODERN RESPONSE LOOP: STREAM CHUNKS VIA EVENT READERS (SSE)
+        async function submitUserQuery() {
+            const queryText = chatInputField.value.trim();
+            if (!queryText || !activeNotebookId) return;
+
+            chatMessagesBox.insertAdjacentHTML('beforeend', `<div class="message user">${queryText}</div>`);
+            chatInputField.value = '';
+            chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+
+            const aiBubbleId = 'ai-stream-' + Math.random().toString(36).substring(7);
+            chatMessagesBox.insertAdjacentHTML('beforeend', `<div class="message ai" id="${aiBubbleId}"></div>`);
+            const aiMessageBubble = document.getElementById(aiBubbleId);
+
+            try {
+                // Connect to the continuous streaming route endpoint
+                const response = await fetch(`/api/v1/notebooks/${activeNotebookId}/query/stream`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user_question: queryText })
+                });
+
+                // Utilize raw text byte reader streams to capture text packets instantly
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let accumulatedBuffer = "";
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+
+                    accumulatedBuffer += decoder.decode(value, { stream: true });
+                    const eventLines = accumulatedBuffer.split('\n\n');
+                    
+                    // Retain trailing partial text chunks in the buffer loop
+                    accumulatedBuffer = eventLines.pop();
+
+                    for (const line of eventLines) {
+                        if (line.startsWith('data: ')) {
+                            const eventDataString = line.slice(6).trim();
+                            try {
+                                const parsedTokenPayload = JSON.parse(eventDataString);
+                                if (parsedTokenPayload.token) {
+                                    // Instantly inject raw character stream tokens into display view window
+                                    aiMessageBubble.innerHTML += parsedTokenPayload.token.replace(/\n/g, '<br>');
+                                    chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+                                }
+                            } catch (e) {
+                                // Fallback handling for flat structural text rows
+                                aiMessageBubble.innerHTML += eventDataString.replace(/\n/g, '<br>');
+                            }
+                        }
+                    }
+                }
+            } catch (err) {
+                aiMessageBubble.innerHTML = `<span style="color:var(--danger-color)">⚠️ Network stream connection timeout error. Check container processing logs.</span>`;
+            }
+            chatMessagesBox.scrollTop = chatMessagesBox.scrollHeight;
+        }
+
+        btnSendQuery.addEventListener('click', submitUserQuery);
+        chatInputField.addEventListener('keypress', (e) => { if (e.key === 'Enter') submitUserQuery(); });
+        window.addEventListener('DOMContentLoaded', refreshNotebookDropdown);
+    </script>
+</body>
+</html>

@@ -1,0 +1,96 @@
+services:
+  # 1. Message Broker: Redis Queue Partition
+  redis_broker:
+    image: redis:7.2-alpine
+    container_name: sandbox_redis
+    ports:
+      - "6373:6379"  # Exposed on an alternate port to avoid local Mac conflicts
+    networks:
+      - notebook_network
+
+  # 2. Storage Layer: PostgreSQL with pgvector capabilities
+  postgres_db:
+    image: ankane/pgvector:v0.5.1
+    container_name: sandbox_postgres
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=task_management_db
+    ports:
+      - "5432:5432"  # Exposed on port 5433 to bypass Mac background database clashes
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres_init:/docker-entrypoint-initdb.d  # Runs your init.sql schema automatically
+    networks:
+      - notebook_network
+
+  # 3. Local AI Layer: Ollama Engine
+  ollama_server:
+    image: ollama/ollama:latest
+    container_name: sandbox_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - notebook_network
+
+  # 4. Web Layer: FastAPI Application Gateway
+  fastapi_gateway:
+    build:
+      context: .
+      dockerfile: ./app/Dockerfile
+    container_name: sandbox_fastapi
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_HOST=sandbox_postgres
+      - REDIS_URL=redis://sandbox_redis:6379/0
+      - OLLAMA_URL=http://sandbox_ollama:11434/api/embeddings
+      - OLLAMA_GEN_URL=http://sandbox_ollama:11434/api/generate
+    volumes:
+      - ./app:/app
+      - shared_document_storage:/tmp/notebook_storage  # Shared ingestion drive
+    depends_on:
+      - redis_broker
+      - postgres_db
+      - ollama_server
+    networks:
+      - notebook_network
+
+  # 5. Worker Layer: Asynchronous Celery Data Pipeline
+  celery_worker:
+    build:
+      context: .
+      dockerfile: ./app/Dockerfile
+    container_name: sandbox_celery_worker
+    # Command triggers the background runtime instead of the Uvicorn web gateway
+    command: celery -A app.cel.celery_app worker --loglevel=info --concurrency=1
+    restart: always
+    environment:
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - DB_HOST=sandbox_postgres
+      - REDIS_URL=redis://sandbox_redis:6379/0
+      - OLLAMA_URL=http://sandbox_ollama:11434/api/embeddings
+    volumes:
+      - ./app:/app
+      - shared_document_storage:/tmp/notebook_storage  # Mirrors the exact same shared ingestion drive
+    depends_on:
+      - redis_broker
+      - postgres_db
+      - ollama_server
+    networks:
+      - notebook_network
+
+# Relational Networks and Named Storage Volumes
+networks:
+  notebook_network:
+    name: sandbox_network
+    driver: bridge
+
+volumes:
+  postgres_data:
+  ollama_data:
+  shared_document_storage:
